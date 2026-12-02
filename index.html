@@ -1,0 +1,85 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>AgentSettle-HSK — HSP A2A Settlement Demo</title>
+<style>body{background:#0b0e14;color:#e6e9ef;font-family:system-ui,sans-serif;margin:0;padding:32px;max-width:920px;margin-inline:auto}h1{font-size:26px}h2{margin-top:36px;color:#8be9fd}.sub{color:#9aa4b2}.card{background:#12161f;border:1px solid #232a38;border-radius:10px;padding:16px 20px;margin:14px 0}.card h3{margin:0 0 6px}.card p{color:#c3cad4;margin:4px 0 10px}pre{background:#0b0e14;border:1px solid #232a38;border-radius:8px;padding:10px;overflow:auto;font-size:12px;color:#a6e3a1}.warn pre{color:#f9e2af}a{color:#8be9fd}</style></head>
+<body><h1>AgentSettle-HSK</h1><p class="sub">Track 2: Agent Payments &amp; A2A Settlement (HSP) · HSK Chain Testnet (chainId 133)<br>Buyer agent 0xd673C16d237c8682fe7187512b55fc106B0843F1<br>Seller agent 0x1926433529c8c2578950Da6be07Bda1e54e3cC2B<br>Token (test USDC) 0x15509ca13081e5057fd5ea2e8dcbf3c25036a40e</p>
+<h2>Happy path: pay only when verification says ACCEPT</h2>
+<section class="card"><h3>1. Terms negotiated (offer → counter → accept)</h3><p>Seller agent offers the data pack at 1.50 tUSDC. Buyer agent's budget is 1.00 tUSDC, so it counters once at its ceiling; the counter meets the seller's floor and the deal closes at 1.00 tUSDC. No Mandate exists before this agreement.</p><pre>{
+  "service": "HSK ecosystem data pack",
+  "agreedPrice": "1000000",
+  "rounds": [
+    {
+      "round": 1,
+      "type": "offer",
+      "from": "seller",
+      "price": "1500000",
+      "reason": "seller offers \"HSK ecosystem data pack\" for 1500000 base units, requires [none]"
+    },
+    {
+      "round": 2,
+      "type": "counter",
+      "from": "buyer",
+      "price": "1000000",
+      "reason": "price 1500000 exceeds buyer budget 1000000; counter at budget ceiling (buyer counters at most once)"
+    },
+    {
+      "round": 3,
+      "type": "accept",
+      "from": "seller",
+      "price": "1000000",
+      "reason": "counter 1000000 meets seller floor 800000"
+    }
+  ]
+}</pre></section><section class="card"><h3>2. Mandate signed (EIP-712)</h3><p>Buyer agent signs a Payment Mandate: pay this much of this token to this recipient on this chain. Signing account == settling account.</p><pre>{
+  "payer": "0xd673C16d237c8682fe7187512b55fc106B0843F1",
+  "recipient": "0x1926433529c8c2578950Da6be07Bda1e54e3cC2B",
+  "amount": "1000000",
+  "signature": "0xd09b4d4615c02aebcdb3cdffdff78eaeadbadb1e…"
+}</pre></section><section class="card"><h3>3. Registered with Coordinator (SpendGuard passed)</h3><p>Coordinator verifies the signature, checks expiry, and enforces SpendGuard: allowlist, 5 USDC per-payment cap, 20 USDC daily cap.</p><pre>{
+  "paymentId": "0x2129363a65661e721829d18b0592b2ff26e381fc8d67ab1a399eabee216d801f",
+  "status": "REGISTERED"
+}</pre></section><section class="card"><h3>4. Settled on-chain (zero-custody)</h3><p>Buyer wallet broadcasts the ERC-20 transfer itself; the Coordinator never holds funds.</p><pre>{
+  "txHash": "0x8139181b8936521c7ddd38315e3cf157c668c00da8b4e56c8de6e57be5cc0927",
+  "explorer": "https://testnet-explorer.hsk.xyz/tx/0x8139181b8936521c7ddd38315e3cf157c668c00da8b4e56c8de6e57be5cc0927"
+}</pre></section><section class="card"><h3>5. Observed &amp; verified: ACCEPT</h3><p>Coordinator reads the real Transfer log from the chain (never trusts a caller-supplied receipt) and the verifier applies the one rule: requiredCapabilities ⊆ satisfiedCapabilities.</p><pre>{
+  "decision": {
+    "ok": true,
+    "outcomeClass": "ACCEPT",
+    "trace": [
+      "settlement matches mandate (from/to/token/amount)",
+      "satisfied capabilities: proves:settlement-verified",
+      "requiredCapabilities ⊆ satisfiedCapabilities"
+    ]
+  },
+  "explain": {
+    "paymentId": "0x2129363a65661e721829d18b0592b2ff26e381fc8d67ab1a399eabee216d801f",
+    "status": "SETTLED",
+    "outcomeClass": "ACCEPT",
+    "trace": [
+      "settlement matches mandate (from/to/token/amount)",
+      "satisfied capabilities: proves:settlement-verified",
+      "requiredCapabilities ⊆ satisfiedCapabilities"
+    ]
+  }
+}</pre></section><section class="card"><h3>6. Delivery released</h3><p>Only an ACCEPT decision releases the goods. Deliverable written to demo-deliverable.json.</p><pre>{
+  "sha256": "f0b955d491ad2579d16e3c1f08103ad8a9517a0ca5830b57eb413a87fd2e3a70"
+}</pre></section>
+<h2>Guardrails &amp; refusal paths</h2>
+<section class="card warn"><h3>Recipient not in allowlist</h3><p>POLICY — rejected at registration, no funds move</p><pre>{
+  "error": "spendguard: recipient 0x000000000000000000000000000000000000dEaD is not in the allowlist",
+  "outcomeClass": "POLICY"
+}</pre></section><section class="card warn"><h3>Amount above per-payment cap (6 > 5 USDC)</h3><p>POLICY — rejected at registration, no funds move</p><pre>{
+  "error": "spendguard: amount 6000000 exceeds per-payment cap 5000000",
+  "outcomeClass": "POLICY"
+}</pre></section><section class="card warn"><h3>Compliance payment without KYC attestation</h3><p>Settlement lands on-chain, verifier still says POLICY — goods are NOT delivered</p><pre>{
+  "settledTx": "0x542b7a21e0a21b434301f25001439a75078b394edf5e094c82d08f07209563f3",
+  "decision": {
+    "ok": false,
+    "outcomeClass": "POLICY",
+    "trace": [
+      "settlement matches mandate (from/to/token/amount)",
+      "satisfied capabilities: proves:settlement-verified",
+      "missing required capabilities: attests:kyc"
+    ]
+  }
+}</pre></section>
+<p class="sub">Self-hosted Coordinator stands in for the organizer sandbox (values not yet issued); the surface follows the HSP Developer Guide §9, so switching to the official Coordinator is a config change.</p>
+</body></html>
